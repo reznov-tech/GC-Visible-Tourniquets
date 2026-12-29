@@ -11,9 +11,9 @@ MetaFileClass {
      SourceMaterial "GCC_Webbing"
      AssignedMaterial "{BD215874AA006470}Assets/Items/GC_Tourniquet/Data/GCC_Webbing.emat"
     }
-    MaterialAssignClass "{6B395D8FE407B599}" {
-     SourceMaterial "GCC_Tab"
-     AssignedMaterial "{BD215874AA006472}Assets/Items/GC_Tourniquet/Data/GCC_Tab.emat"
+    MaterialAssignClass "{6B3A2CA45B8616A1}" {
+     SourceMaterial "GCC_Print"
+     AssignedMaterial "{EDF8A28B660AC8AB}Assets/Items/GC_Tourniquet/Data/GCC_Print.emat"
     }
     MaterialAssignClass "{6B395D8A442DB79C}" {
      SourceMaterial "GCC_Time"
@@ -22,10 +22,6 @@ MetaFileClass {
     MaterialAssignClass "{6B395D893CCC66E1}" {
      SourceMaterial "GCC_Grip"
      AssignedMaterial "{BD215874AA006477}Assets/Items/GC_Tourniquet/Data/GCC_Grip.emat"
-    }
-    MaterialAssignClass "{6B3A2CA45B8616A1}" {
-     SourceMaterial "GCC_Print"
-     AssignedMaterial "{EDF8A28B660AC8AB}Assets/Items/GC_Tourniquet/Data/GCC_Print.emat"
     }
    }
    MeshParams {

@@ -1,5 +1,22 @@
+// Life-state changes are replicated for proxies too. Defer fitting until the pose settles.
+modded class SCR_CharacterControllerComponent
+{
+	override void OnLifeStateChanged(ECharacterLifeState previousLifeState, ECharacterLifeState newLifeState, bool isJIP)
+	{
+		super.OnLifeStateChanged(previousLifeState, newLifeState, isJIP);
+		if (System.IsConsoleApp() || !GetOwner())
+			return;
+
+		SCR_TourniquetStorageComponent storage = SCR_TourniquetStorageComponent.Cast(GetOwner().FindComponent(SCR_TourniquetStorageComponent));
+		if (storage)
+			storage.GCVT_RefreshFit();
+	}
+}
+
 modded class SCR_TourniquetStorageComponent
 {
+	protected bool m_bGCVTFitPending;
+
 	//------------------------------------------------------------------------------------------------
 	override void OnAddedToSlot(IEntity item, int slotID)
 	{
@@ -48,11 +65,49 @@ modded class SCR_TourniquetStorageComponent
 	//------------------------------------------------------------------------------------------------
 	void GCVT_RefreshFit()
 	{
+		if (m_bGCVTFitPending)
+			return;
+
+		for (int i, count = GetSlotsCount(); i < count; i++)
+		{
+			if (!Get(i))
+				continue;
+
+			// Wait for all loadout changes in this update, then read current occupants.
+			m_bGCVTFitPending = true;
+			GetGame().GetCallqueue().Call(GCVT_FlushFit);
+			return;
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GCVT_FlushFit()
+	{
+		m_bGCVTFitPending = false;
+		if (!GetOwner())
+			return;
+
 		for (int i, count = GetSlotsCount(); i < count; i++)
 		{
 			IEntity item = Get(i);
 			if (item)
-				GetGame().GetCallqueue().Call(GCVT_ShowTourniquet, item, i);
+				GCVT_ShowTourniquet(item, i);
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void GCVT_RefreshStamp(IEntity item, int minute)
+	{
+		for (int i, count = GetSlotsCount(); i < count; i++)
+		{
+			if (Get(i) != item)
+				continue;
+
+			SCR_TourniquetStorageSlot slot = SCR_TourniquetStorageSlot.Cast(GetSlot(i));
+			if (slot)
+				slot.GCVT_UpdateStamp(item, minute);
+
+			return;
 		}
 	}
 }
@@ -60,15 +115,24 @@ modded class SCR_TourniquetStorageComponent
 modded class SCR_TourniquetStorageSlot
 {
 	protected IEntity m_GCVTBand;
+	protected ref GCVT_PullStrap m_GCVTPull;
 	protected ResourceName m_GCVTBandModel;
 	protected SCR_CharacterControllerComponent m_GCVTController;
 	protected IEntity m_GCVTTourniquet;
 	protected bool m_bGCVTDown;
+	protected bool m_bGCVTRifleFit;
+	protected bool m_bGCVTSleeve;
+	protected static AnimationEventID s_iGCVTTransitionOut = -1;
 	protected string m_sGCVTWornMesh;
+	protected string m_sGCVTGarment;
+	protected bool m_bGCVTInkNear;
 	protected int m_iGCVTStamp = -1;
 	protected ref array<IEntity> m_aGCVTInk;
 
-	protected static const ResourceName GCVT_MARKS[11] = {
+	protected SCR_CompartmentAccessComponent m_GCVTArmAccess;
+	protected vector m_vGCVTArmOrigin;
+
+	protected static const ResourceName GCVT_MARKS[10] = {
 		"{F53A79E047F69F3E}Assets/Items/GC_Tourniquet/GCVT_Ink_0.xob",
 		"{82301168B354704E}Assets/Items/GC_Tourniquet/GCVT_Ink_1.xob",
 		"{1B2EA8F1AEB341DE}Assets/Items/GC_Tourniquet/GCVT_Ink_2.xob",
@@ -78,21 +142,59 @@ modded class SCR_TourniquetStorageSlot
 		"{85F7EB39D5D2CA8D}Assets/Items/GC_Tourniquet/GCVT_Ink_6.xob",
 		"{F2FD83B1217025FD}Assets/Items/GC_Tourniquet/GCVT_Ink_7.xob",
 		"{8A781F9B18DFBF0B}Assets/Items/GC_Tourniquet/GCVT_Ink_8.xob",
-		"{FD727713EC7D507B}Assets/Items/GC_Tourniquet/GCVT_Ink_9.xob",
-		"{0E7EA17284B40A63}Assets/Items/GC_Tourniquet/GCVT_Ink_10.xob"
+		"{FD727713EC7D507B}Assets/Items/GC_Tourniquet/GCVT_Ink_9.xob"
 	};
 
-	// Check only affected thigh slots. The controller's life-state event can precede the end of the get-up animation.
+	// Prone transitions change sleeve fit even when the weapon stays equipped.
+	protected void GCVT_StanceEvent(AnimationEventID eventType, AnimationEventID userString, int param, float start, float end)
+	{
+		if (eventType == s_iGCVTTransitionOut)
+			GCVT_RefreshPose();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GCVT_WeaponChanged(BaseWeaponComponent weapon)
+	{
+		GCVT_RefreshPose();
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void GCVT_RefreshPose()
 	{
-		if (!m_GCVTTourniquet || !m_GCVTController || !m_GCVTBand)
+		if (m_bGCVTSleeve && m_GCVTController && m_GCVTBand)
+			GCVT_FitRifleSleeve(GetAssociatedHZGroup());
+	}
+
+	//------------------------------------------------------------------------------------------------
+	// Only the webbing around the sleeve changes. Keep the bone transform, pull hinge and ink on the same entity.
+	protected void GCVT_FitRifleSleeve(ECharacterHitZoneGroup group)
+	{
+		bool useRifle;
+		ECharacterStance stance = m_GCVTController.GetStance();
+		bool upright = stance == ECharacterStance.STAND || stance == ECharacterStance.CROUCH;
+		if (upright && !m_GCVTController.IsUnconscious() && !m_GCVTController.GetOwner().GetParent())
 		{
-			GCVT_Hide();
-			return;
+			BaseWeaponManagerComponent weapons = m_GCVTController.GetWeaponManagerComponent();
+			if (weapons && weapons.GetCurrentWeapon())
+				useRifle = weapons.GetCurrentWeapon().GetWeaponType() == EWeaponType.WT_RIFLE;
 		}
 
-		if (m_GCVTController.IsUnconscious() != m_bGCVTDown)
-			GCVT_Show(m_GCVTTourniquet);
+		if (useRifle == m_bGCVTRifleFit)
+			return;
+
+		ResourceName model = m_GCVTBandModel;
+		if (useRifle && group == ECharacterHitZoneGroup.LEFTARM)
+			model = "{6B4982A5D761A32F}Assets/Items/GC_Tourniquet/GCC_Arm_ACU_Rifle_L.xob";
+		else if (useRifle)
+			model = "{6B4982A5D761A330}Assets/Items/GC_Tourniquet/GCC_Arm_ACU_Rifle_R.xob";
+
+		Resource resource = Resource.Load(model);
+		if (!resource || !resource.IsValid())
+			return;
+
+		m_GCVTBand.SetObject(resource.GetResource().ToVObject(), "");
+		m_GCVTBand.Update();
+		m_bGCVTRifleFit = useRifle;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -328,24 +430,109 @@ modded class SCR_TourniquetStorageSlot
 	}
 
 	//------------------------------------------------------------------------------------------------
-	// The left and right cargo pockets sit at different depths. Centre the
-	// rubber wrap in the limb frame without shortening the hanging end.
-	protected void GCVT_FitSovietThigh(string mesh, bool left, inout vector transform[4])
+	// Fit the rubber wrap to the worn mesh. The two limb frames have opposite
+	// fore-aft directions, and the sleeve and pocket shapes are asymmetric.
+	protected void GCVT_FitSovietWrap(string mesh, bool left, inout vector transform[4])
 	{
 		switch (mesh)
 		{
-			case "Assets/Characters/Uniforms/Pants_VKPO/rhs_pants_vkpo.xob":
+			case "Assets/Characters/Uniforms/Jacket_Suit_01/Jacket_Suit_01_Brown.xob":
+			case "Assets/Characters/Uniforms/Jacket_Suit_01/Jacket_Suit_01.xob":
 				if (left)
-					GCVT_SeatWrap(transform, "-0.008 0 -0.003", 0.955, 1.052);
+					GCVT_SeatWrap(transform, "0.001 0 -0.004", 1, 0.94);
 				else
-					GCVT_SeatWrap(transform, "0.002 0 0.002", 0.911, 1.018);
+					GCVT_SeatWrap(transform, "0 0 0.003", 1, 0.95);
 				break;
 
-			case "Assets/Characters/Uniforms/Pants_VKPO/rhs_field_pants_vkpo.xob":
+			case "Assets/Characters/Uniforms/Pants_Suit_01/Pants_Suit_01.xob":
 				if (left)
-					GCVT_SeatWrap(transform, "-0.008 0 0.011", 0.962, 1.016);
+					GCVT_SeatWrap(transform, "-0.004 0 -0.004", 0.997, 0.951);
 				else
-					GCVT_SeatWrap(transform, "-0.004 0 0.001", 1.021, 1.035);
+					GCVT_SeatWrap(transform, "0 0 0.004", 0.99, 0.93);
+				break;
+
+			case "Assets/Characters/Uniforms/Shirt_CottonShirt_01/Shirt_CottonShirt_01_tucked_deflated.xob":
+				if (left)
+					GCVT_SeatWrap(transform, "0.001 0 -0.003", 1, 0.944);
+				else
+					GCVT_SeatWrap(transform, "0 0 0.003", 1, 0.95);
+				break;
+
+			case "Assets/Characters/Uniforms/Pants_Trousers_01/Pants_Trousers_01.xob":
+				if (left)
+					GCVT_SeatWrap(transform, "-0.003 0 -0.006", 0.99, 0.917);
+				else
+					GCVT_SeatWrap(transform, "-0.001 0 0.004", 0.99, 0.915);
+				break;
+
+			case "Assets/Characters/Uniforms/Jacket_Raincoat_01/Jacket_Raincoat_01.xob":
+				if (left)
+					GCVT_SeatWrap(transform, "-0.003 0 0.001", 1, 0.94, -0.05);
+				else
+					GCVT_SeatWrap(transform, "-0.002 0 -0.001", 0.97, 0.916, 0.04);
+				break;
+
+			case "Assets/Characters/Uniforms/Pants_Fisherman_01/Pants_Fisherman_01.xob":
+				if (left)
+					GCVT_SeatWrap(transform, "-0.013 0 -0.005", 0.998, 0.943, -0.15);
+				else
+					GCVT_SeatWrap(transform, "-0.009 0 0.001", 0.959, 0.902, 0.088);
+				break;
+
+			case "Assets/Characters/Uniforms/Jacket_Denim_01/Jacket_Denim_01.xob":
+				if (left)
+					GCVT_SeatWrap(transform, "-0.002 0 0.005", 1.027, 0.953, -0.09);
+				else
+					GCVT_SeatWrap(transform, "-0.001 0 0.002", 1, 0.951, 0.038);
+				break;
+
+			case "Assets/Characters/Uniforms/Shirt_Turtleneck_01/Shirt_Turtleneck_01_Deflated.xob":
+				if (left)
+					GCVT_SeatWrap(transform, "0 0 -0.001", 1, 0.91);
+				else
+					GCVT_SeatWrap(transform, "0 0 -0.001", 1, 0.993);
+				break;
+
+			case "Assets/Characters/Uniforms/Shirt_Turtleneck_01/Shirt_Turtleneck_01.xob":
+				if (left)
+					GCVT_SeatWrap(transform, "0 0 -0.002", 0.99, 0.903);
+				else
+					GCVT_SeatWrap(transform, "0 0 -0.001", 1, 1.02);
+				break;
+
+			case "Assets/Characters/Uniforms/ACU_jacket/ACU_jacket.xob":
+				if (left)
+					GCVT_SeatWrap(transform, "-0.008 0 -0.002", 1.027, 0.925, -0.141);
+				else
+					GCVT_SeatWrap(transform, "-0.003 0 0.002", 1, 0.94, 0.048);
+				break;
+
+			case "Assets/Characters/Uniforms/ACU_pants/ACU_pants.xob":
+				if (left)
+					GCVT_SeatWrap(transform, "-0.006 0 -0.004", 1.023, 0.949, -0.046);
+				else
+					GCVT_SeatWrap(transform, "-0.004 0 0.004", 1, 0.935, 0.031);
+				break;
+
+			case "Assets/Characters/Uniforms/Jacket_PCU_L5/PCU_L5_deflated.xob":
+				if (left)
+					GCVT_SeatWrap(transform, "-0.004 0 0", 1, 0.971, -0.071);
+				else
+					GCVT_SeatWrap(transform, "0 0 0.001", 1, 0.948);
+				break;
+
+			case "Assets/Characters/Uniforms/Pants_CCUE/CAF_CCUE_T.xob":
+				if (left)
+					GCVT_SeatWrap(transform, "-0.01 0 0.004", 0.997, 0.987, -0.08);
+				else
+					GCVT_SeatWrap(transform, "-0.002 0 0.001", 1, 0.962);
+				break;
+
+			case "Assets/Characters/Uniforms/Jacket_VKPO/rhs_triada_combat_shirt.xob":
+				if (left)
+					GCVT_SeatWrap(transform, "-0.004 0 0.002", 1, 0.953, -0.043);
+				else
+					GCVT_SeatWrap(transform, "0 0 -0.001", 1, 0.976);
 				break;
 
 			case "Assets/Characters/Uniforms/Pants_VKPO/rhs_triada_combat_pants.xob":
@@ -354,15 +541,44 @@ modded class SCR_TourniquetStorageSlot
 				else
 					GCVT_SeatWrap(transform, "-0.008 0 -0.003", 0.97, 1.018);
 				break;
+
+			case "Assets/Characters/Uniforms/Jacket_VKPO/rhs_jacket_vkpo_deflated.xob":
+				if (left)
+					GCVT_SeatWrap(transform, "-0.002 0 0", 1, 0.982);
+				else
+					GCVT_SeatWrap(transform, "0 0 0.001", 1, 0.925);
+				break;
+
+			case "Assets/Characters/Uniforms/Pants_VKPO/rhs_pants_vkpo.xob":
+				if (left)
+					GCVT_SeatWrap(transform, "-0.009 0 -0.008", 0.963, 0.98, -0.033);
+				else
+					GCVT_SeatWrap(transform, "0.002 0 0.005", 0.911, 0.977);
+				break;
+
+			case "Assets/Characters/Uniforms/Jacket_VKPO/rhs_field_jacket_vkpo.xob":
+				if (left)
+					GCVT_SeatWrap(transform, "-0.005 0 0.004", 1.01, 1.012, -0.087);
+				else
+					GCVT_SeatWrap(transform, "0 0 0.001", 1, 0.973);
+				break;
+
+			case "Assets/Characters/Uniforms/Pants_VKPO/rhs_field_pants_vkpo.xob":
+				if (left)
+					GCVT_SeatWrap(transform, "-0.007 0 0.01", 0.982, 0.986, -0.051);
+				else
+					GCVT_SeatWrap(transform, "-0.006 0 0.007", 1, 0.968);
+				break;
 		}
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void GCVT_SeatWrap(inout vector transform[4], vector offset, float radialScale, float depthScale)
+	protected void GCVT_SeatWrap(inout vector transform[4], vector offset, float radialScale, float depthScale, float skew = 0)
 	{
 		transform[3] = transform[3] + transform[0] * offset[0] + transform[2] * offset[2];
 		transform[0] = transform[0] * radialScale;
-		transform[2] = transform[2] * depthScale;
+		// The back of a pocket can be shallower than its front. Keep the fasteners on the outer face.
+		transform[2] = transform[2] * depthScale + transform[0] * skew;
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -384,10 +600,25 @@ modded class SCR_TourniquetStorageSlot
 		BaseContainer prefab = data.GetPrefab();
 		string mesh;
 		string garment = GCVT_GetGarment(owner, arm, mesh);
+		if (m_GCVTBand && m_GCVTTourniquet == item && m_sGCVTWornMesh == mesh && m_sGCVTGarment == garment &&
+			(arm || !m_GCVTController || m_GCVTController.IsUnconscious() == m_bGCVTDown))
+		{
+			if (m_bGCVTSleeve && m_GCVTController && m_GCVTController.IsUnconscious() != m_bGCVTDown)
+			{
+				m_bGCVTDown = m_GCVTController.IsUnconscious();
+				GCVT_RefreshPose();
+			}
+
+			return;
+		}
+
 		bool soviet = SCR_BaseContainerTools.IsKindOf(prefab, "{FEF9FA4072013B5B}Prefabs/Items/Medicine/Tourniquet_01/Tourniquet_USSR_01_base.et");
 		bool m88Jacket = arm && (mesh == "Assets/Characters/Uniforms/Jacket_M88/Jacket_M88_01_Deflated.xob" || mesh == "Assets/Characters/Uniforms/Jacket_M88/Jacket_M88_01.xob" || garment.EndsWith("/Jacket_M88.et"));
 		bool m88Pants = !arm && (mesh == "Assets/Characters/Uniforms/Pants_M88/Pants_M88_01.xob" || garment.EndsWith("/Pants_M88.et"));
 		bool suit = mesh == "Assets/Characters/Uniforms/Jacket_Suit_01/Jacket_Suit_01.xob" || mesh == "Assets/Characters/Uniforms/Pants_Suit_01/Pants_Suit_01.xob";
+		if (soviet && mesh == "Assets/Characters/Uniforms/Jacket_Suit_01/Jacket_Suit_01_Brown.xob")
+			suit = true;
+
 		bool trousers = mesh == "Assets/Characters/Uniforms/Pants_Trousers_01/Pants_Trousers_01.xob";
 		float fittedScale = 1;
 		float fieldScale = GCVT_GetFieldScale(mesh);
@@ -461,10 +692,13 @@ modded class SCR_TourniquetStorageSlot
 		bool m88 = model == "{7A806CE7944B4EA5}Assets/Items/GC_Tourniquet/GCC_USSR_Thigh_M88.xob";
 		bool dpm = model == "{6E52D7C89F964E66}Assets/Items/GC_Tourniquet/GCC_US_Thigh_DPM.xob";
 		SCR_CharacterControllerComponent controller;
-		if (m88 || dpm)
+		bool acuSleeve = arm && mesh == "Assets/Characters/Uniforms/ACU_jacket/ACU_jacket.xob" &&
+			(model == "{37D7F54B341C4D4B}Assets/Items/GC_Tourniquet/GCC_Arm_ACU_R.xob" ||
+			model == "{C6DCCD1F474378A7}Assets/Items/GC_Tourniquet/GCC_Arm_ACU_L.xob");
+		if (m88 || dpm || acuSleeve)
 			controller = SCR_CharacterControllerComponent.Cast(owner.FindComponent(SCR_CharacterControllerComponent));
 
-		if (controller && controller.IsUnconscious())
+		if (controller && !acuSleeve && controller.IsUnconscious())
 		{
 			bool left = group == ECharacterHitZoneGroup.LEFTLEG;
 			if (m88 && left)
@@ -482,8 +716,6 @@ modded class SCR_TourniquetStorageSlot
 		if (tag)
 			stamp = tag.GetAppliedMinute();
 
-		if (m_GCVTBand && model == m_GCVTBandModel && mesh == m_sGCVTWornMesh && stamp == m_iGCVTStamp)
-			return;
 
 		Resource resource = Resource.Load(model);
 		if (!resource || !resource.IsValid())
@@ -533,11 +765,13 @@ modded class SCR_TourniquetStorageSlot
 			transform[2] = transform[2] * fieldScale;
 		}
 
-		if (soviet && !arm)
-			GCVT_FitSovietThigh(mesh, group == ECharacterHitZoneGroup.LEFTLEG, transform);
+		if (soviet)
+			GCVT_FitSovietWrap(mesh, group == ECharacterHitZoneGroup.LEFTARM || group == ECharacterHitZoneGroup.LEFTLEG, transform);
 
 		GCVT_Hide();
 		m_sGCVTWornMesh = mesh;
+		m_sGCVTGarment = garment;
+		m_GCVTTourniquet = item;
 		m_GCVTBandModel = model;
 		m_GCVTBand = GetGame().SpawnEntity(GenericEntity, owner.GetWorld());
 		if (!m_GCVTBand)
@@ -546,9 +780,7 @@ modded class SCR_TourniquetStorageSlot
 		if (controller)
 		{
 			m_GCVTController = controller;
-			m_GCVTTourniquet = item;
 			m_bGCVTDown = controller.IsUnconscious();
-			GetGame().GetCallqueue().CallLater(GCVT_RefreshPose, 250, true);
 		}
 
 		m_GCVTBand.SetObject(resource.GetResource().ToVObject(), "");
@@ -557,14 +789,70 @@ modded class SCR_TourniquetStorageSlot
 		m_GCVTBand.SetFlags(EntityFlags.VISIBLE);
 		m_GCVTBand.Update();
 		m_iGCVTStamp = stamp;
-		if (stamp >= 0)
-			GCVT_WriteTime(stamp, group);
+		GCVT_AttachCATDetails(group);
+
+		if (acuSleeve && controller)
+		{
+			m_bGCVTSleeve = true;
+			if (s_iGCVTTransitionOut == -1)
+				s_iGCVTTransitionOut = GameAnimationUtils.RegisterAnimationEvent("TransitionOut");
+
+			controller.GetOnAnimationEvent().Insert(GCVT_StanceEvent);
+			BaseWeaponManagerComponent weapons = controller.GetWeaponManagerComponent();
+			if (weapons)
+				weapons.m_OnWeaponChangeCompleteInvoker.Insert(GCVT_WeaponChanged);
+
+			GCVT_FitRifleSleeve(group);
+			m_GCVTArmAccess = SCR_CompartmentAccessComponent.Cast(owner.FindComponent(SCR_CompartmentAccessComponent));
+			if (m_GCVTArmAccess)
+			{
+				m_vGCVTArmOrigin = transform[3];
+				m_GCVTArmAccess.GetOnCompartmentEntered().Insert(GCVT_EnterCompartment);
+				m_GCVTArmAccess.GetOnCompartmentLeft().Insert(GCVT_LeaveCompartment);
+				GCVT_FitCarriedArm(owner.GetParent());
+			}
+		}
 	}
 
 	//------------------------------------------------------------------------------------------------
-	// The CAT hardware is baked into each fitted band. These offsets locate the white
-	// flap in that same mesh space. No world-space tracking or independent physics.
-	protected float GCVT_GetInkRadius(ResourceName model)
+	protected void GCVT_EnterCompartment(IEntity target, BaseCompartmentManagerComponent manager, int mgrID, int slotID, bool move)
+	{
+		GCVT_FitCarriedArm(target);
+		GCVT_RefreshPose();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GCVT_LeaveCompartment(IEntity target, BaseCompartmentManagerComponent manager, int mgrID, int slotID, bool move)
+	{
+		GCVT_FitCarriedArm(null);
+		GCVT_RefreshPose();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GCVT_FitCarriedArm(IEntity target)
+	{
+		if (!m_GCVTBand)
+			return;
+
+		vector fit[4];
+		m_GCVTBand.GetLocalTransform(fit);
+		// Always use the original bone-local position, including after repeated lifts.
+		vector origin = m_vGCVTArmOrigin;
+		if (GetAssociatedHZGroup() == ECharacterHitZoneGroup.RIGHTARM && target && target.GetPrefabData() && target.GetPrefabData().GetPrefabName().EndsWith("/ACE_Carrying_CarriedHelperCompartment.et"))
+			origin = origin - fit[0] * 0.008 - fit[2] * 0.0115;
+
+		if (fit[3] == origin)
+			return;
+
+		fit[3] = origin;
+		m_GCVTBand.SetLocalTransform(fit);
+		m_GCVTBand.Update();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	// Each CAT's keeper and pull crease share the same fitted band radius.
+	// Other tourniquets have neither detail and return zero.
+	protected float GCVT_GetCATRadius(ResourceName model)
 	{
 		switch (model.GetPath())
 		{
@@ -586,10 +874,10 @@ modded class SCR_TourniquetStorageSlot
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void GCVT_WriteTime(int stamp, ECharacterHitZoneGroup group)
+	protected void GCVT_AttachCATDetails(ECharacterHitZoneGroup group)
 	{
-		float radius = GCVT_GetInkRadius(m_GCVTBandModel);
-		if (radius <= 0 || stamp < 0)
+		float radius = GCVT_GetCATRadius(m_GCVTBandModel);
+		if (radius <= 0)
 			return;
 
 		float angle;
@@ -598,17 +886,67 @@ modded class SCR_TourniquetStorageSlot
 		else if (group == ECharacterHitZoneGroup.RIGHTLEG)
 			angle = 83 * Math.DEG2RAD;
 
+		m_GCVTPull = new GCVT_PullStrap();
+		m_GCVTPull.Attach(m_GCVTBand, radius, angle, this);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void GCVT_UpdateStamp(IEntity item, int minute)
+	{
+		if (m_GCVTTourniquet != item || m_iGCVTStamp == minute)
+			return;
+
+		m_iGCVTStamp = minute;
+		GCVT_ClearInk();
+		if (m_bGCVTInkNear && m_GCVTPull)
+			m_GCVTPull.ShowInk();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GCVT_ClearInk()
+	{
+		if (m_aGCVTInk)
+		{
+			foreach (IEntity mark : m_aGCVTInk)
+			{
+				if (mark)
+					delete mark;
+			}
+
+			m_aGCVTInk = null;
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void GCVT_SetInkRange(bool nearby, float radius, float angle)
+	{
+		m_bGCVTInkNear = nearby;
+		if (!nearby)
+		{
+			GCVT_ClearInk();
+			return;
+		}
+
+		int stamp = m_iGCVTStamp;
+		if (!m_GCVTBand || m_aGCVTInk || stamp < 0)
+			return;
+
 		vector normal = Vector(Math.Cos(angle), 0, Math.Sin(angle));
 		vector along = Vector(-Math.Sin(angle), 0, Math.Cos(angle));
 		int hour = stamp / 60;
 		int minute = stamp % 60;
-		int digits[5] = {hour / 10, hour % 10, 10, minute / 10, minute % 10};
-		float positions[5] = {0.00032, -0.00364, -0.00652, -0.00948, -0.01353};
-		float offsets[5] = {0.0192, 0.01942, 0.01932, 0.01917, 0.01953};
+		// HMM or HHMM. Start at the same spot beside TIME, including midnight (000).
+		int digits[4] = {hour / 10, hour % 10, minute / 10, minute % 10};
+		float positions[4] = {0.00129, -0.00353, -0.00842, -0.01321};
+		float offsets[4] = {0.0192, 0.01942, 0.01917, 0.01953};
+		int first = 0;
+		if (hour < 10)
+			first = 1;
+
 		m_aGCVTInk = {};
-		for (int i; i < 5; i++)
+		for (int i; i < 4 - first; i++)
 		{
-			Resource resource = Resource.Load(GCVT_MARKS[digits[i]]);
+			Resource resource = Resource.Load(GCVT_MARKS[digits[first + i]]);
 			if (!resource || !resource.IsValid())
 				continue;
 
@@ -616,15 +954,22 @@ modded class SCR_TourniquetStorageSlot
 			if (!mark)
 				continue;
 
-			// Each stroke lies tangent to the 64 mm arc, a tenth of a millimetre above the weave.
+			// Each stroke lies tangent to the 64 mm arc, just above the weave.
 			float height = positions[i];
+			float width = 1.17;
+			if (first == 1)
+			{
+				height = 0.00056 - 0.0066 * i;
+				width = 1.53;
+			}
 			float tilt = height / 0.064;
 			float cosine = Math.Sqrt(1 - tilt * tilt);
-			float depth = radius + 0.02746 + 0.064 * (cosine - 1);
+			float depth = radius + 0.02768 + 0.064 * (cosine - 1);
 			vector local[4];
-			local[0] = normal * cosine + vector.Up * tilt;
-			local[1] = vector.Up * cosine - normal * tilt;
-			local[2] = along;
+			// The digits are flat in X. Match their culling radius to the keeper without stretching the writing.
+			local[0] = (normal * cosine + vector.Up * tilt) * 6.5;
+			local[1] = (vector.Up * cosine - normal * tilt) * width;
+			local[2] = along * 1.78;
 			local[3] = normal * depth + vector.Up * height + along * offsets[i];
 			mark.SetObject(resource.GetResource().ToVObject(), "");
 			m_GCVTBand.AddChild(mark, -1);
@@ -638,20 +983,33 @@ modded class SCR_TourniquetStorageSlot
 	//------------------------------------------------------------------------------------------------
 	void GCVT_Hide()
 	{
-		GetGame().GetCallqueue().Remove(GCVT_RefreshPose);
-
-		m_iGCVTStamp = -1;
-		if (m_aGCVTInk)
+		if (m_bGCVTSleeve && m_GCVTController)
 		{
-			foreach (IEntity mark : m_aGCVTInk)
-			{
-				if (mark)
-					delete mark;
-			}
-
-			m_aGCVTInk = null;
+			m_GCVTController.GetOnAnimationEvent().Remove(GCVT_StanceEvent);
+			BaseWeaponManagerComponent weapons = m_GCVTController.GetWeaponManagerComponent();
+			if (weapons)
+				weapons.m_OnWeaponChangeCompleteInvoker.Remove(GCVT_WeaponChanged);
 		}
 
+		m_bGCVTSleeve = false;
+		if (m_GCVTArmAccess)
+		{
+			m_GCVTArmAccess.GetOnCompartmentEntered().Remove(GCVT_EnterCompartment);
+			m_GCVTArmAccess.GetOnCompartmentLeft().Remove(GCVT_LeaveCompartment);
+			m_GCVTArmAccess = null;
+		}
+
+		if (m_GCVTPull)
+		{
+			m_GCVTPull.Detach();
+			m_GCVTPull = null;
+		}
+
+		m_iGCVTStamp = -1;
+		m_bGCVTInkNear = false;
+		GCVT_ClearInk();
+
+		m_bGCVTRifleFit = false;
 		m_GCVTController = null;
 		m_GCVTTourniquet = null;
 		if (m_GCVTBand)
@@ -666,21 +1024,25 @@ modded class SCR_CharacterInventoryStorageComponent
 	protected override void OnAddedToSlot(IEntity item, int slotID)
 	{
 		super.OnAddedToSlot(item, slotID);
-		GCVT_RefreshTourniquets();
+		GCVT_RefreshTourniquets(slotID);
 	}
 
 	//------------------------------------------------------------------------------------------------
 	protected override void OnRemovedFromSlot(IEntity item, int slotID)
 	{
 		super.OnRemovedFromSlot(item, slotID);
-		GCVT_RefreshTourniquets();
+		GCVT_RefreshTourniquets(slotID);
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void GCVT_RefreshTourniquets()
+	protected void GCVT_RefreshTourniquets(int slotID)
 	{
 		IEntity owner = GetOwner();
 		if (!owner || System.IsConsoleApp())
+			return;
+
+		// Include other worn layers that can switch a jacket or trouser mesh.
+		if (!LoadoutSlotInfo.Cast(GetSlot(slotID)))
 			return;
 
 		SCR_TourniquetStorageComponent storage = SCR_TourniquetStorageComponent.Cast(owner.FindComponent(SCR_TourniquetStorageComponent));

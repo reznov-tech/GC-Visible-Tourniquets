@@ -54,6 +54,6 @@ class GCVT_ApplicationTimeComponent : ScriptComponent
 
 		SCR_TourniquetStorageComponent storage = SCR_TourniquetStorageComponent.Cast(patient.FindComponent(SCR_TourniquetStorageComponent));
 		if (storage)
-			storage.GCVT_RefreshFit();
+			storage.GCVT_RefreshStamp(GetOwner(), m_iAppliedMinute);
 	}
 }

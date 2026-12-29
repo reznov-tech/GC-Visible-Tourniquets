@@ -1,13 +1,13 @@
 # GC Visible Tourniquets
 
-![Combat Application Tourniquet fitted to the upper arm](thumbnail.png)
+![CAT, US and Soviet tourniquets on upper arms and thighs](thumbnail.png)
 
 Check a casualty’s upper arms and thighs for applied tourniquets. Each band follows its limb and disappears when the medic removes the item. The game handles treatment and inventory.
 
 | In-game item | Worn model |
 | --- | --- |
-| US tourniquet | Olive webbing with a silver toothed clasp |
-| Soviet tourniquet | Three wraps of red rubber, two white fasteners and a perforated tail |
+| US tourniquet | Olive webbing pinched under the silver clasp’s teeth, folded over the right edge and hanging down |
+| Soviet tourniquet | Three red rubber wraps with two white fasteners and smaller through-holes along the outer wrap and tail |
 | Combat Application Tourniquet (CAT) | Black webbing, a ribbed windlass, a red pull tab and a white TIME strap |
 
 ## Using the addon
@@ -30,9 +30,9 @@ The addon calculates movement damage from the health of both legs, then applies 
 
 ## Reading the modern CAT
 
-The white strip shows the 24-hour mission time when the item entered the limb slot. For example, a CAT applied at 09:36 keeps that mark when the clock advances, the patient falls or a medic changes the patient's clothing. Removing the item clears the mark. Reapplying it writes a new time. The server records the minute for each item. The digits follow the curved strip on the worn model.
+The white strip shows the 24-hour mission time when the CAT entered the limb slot. The handwritten mark uses one or two hour digits followed by two minute digits. For example, 09:36 reads `936`, 14:05 reads `1405` and midnight reads `000`. The server records the minute for each item. The mark stays in place when the clock advances, the patient falls or a medic changes the patient's clothing. Removing the item clears the mark. Reapplying it writes a new time.
 
-The grey RAT lettering identifies the pull strap. Both thigh buckles face toward the front and inside of the legs. The strap, buckle, rod and tab share one mesh and the same leg attachment.
+The grey RAT lettering identifies the pull strap. Two short black supports stop at the bends of the white keeper, leaving the white strip alone across the windlass. The main band stays continuous around the limb. Both thigh buckles face toward the front and inside of the legs. The red-tipped end folds down under the webbing. A damped spring lets the tip swing as the wearer walks and settle at rest. The band, buckle, rod and timestamp stay fixed to the limb.
 
 ## Uniform fit
 
@@ -45,6 +45,12 @@ The addon looks at the jacket and trousers independently. A different camouflage
 - Clothing addons are optional. The modern US preview shows the GC Army Infantry clothing combination from Tactical Flava on an RHS soldier.
 
 The bands have separate left and right shapes. Tapered edges meet the fabric, with extra clearance over deep cargo pockets. The addon leaves the original clothing mesh and inventory intact. Loose folds or ghillie leaves may still obscure part of a band in some poses. Unrecognized clothing uses the standard fit.
+
+For a new uniform pack, check which jacket and trouser models the character actually wears, including any variant selected by a vest. A shared mesh can reuse an existing fit. For a new cut, test the inner and outer edges on both sides with a rifle raised, lowered and with the casualty on their back. An independent compression effect would require the clothing author to supply a local deformation or compatible replacement models. The addon does not scale the character's bones.
+
+## Model detail
+
+The CAT, olive and red models each use four levels of detail. LOD0 preserves the hardware for close inspection. LOD1 simplifies small fittings, and LOD2 and LOD3 reduce the strap and hardware geometry as the model gets smaller on screen. The worn band remains attached to the same limb throughout.
 
 ## Development
 
