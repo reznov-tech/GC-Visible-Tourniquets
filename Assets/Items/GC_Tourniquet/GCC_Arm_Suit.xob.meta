@@ -1,0 +1,62 @@
+MetaFileClass {
+ Name "{EA611F1B93110CAA}Assets/Items/GC_Tourniquet/GCC_Arm_Suit.xob"
+ Configurations {
+  FBXResourceClass PC {
+   MaterialAssigns {
+    MaterialAssignClass "{6B395D8FE407B596}" {
+     SourceMaterial "GCC_Buckle"
+     AssignedMaterial "{BD215874AA006471}Assets/Items/GC_Tourniquet/Data/GCC_Buckle.emat"
+    }
+    MaterialAssignClass "{6B395D8FE407B59B}" {
+     SourceMaterial "GCC_Webbing"
+     AssignedMaterial "{BD215874AA006470}Assets/Items/GC_Tourniquet/Data/GCC_Webbing.emat"
+    }
+    MaterialAssignClass "{6B395D8FE407B599}" {
+     SourceMaterial "GCC_Tab"
+     AssignedMaterial "{BD215874AA006472}Assets/Items/GC_Tourniquet/Data/GCC_Tab.emat"
+    }
+    MaterialAssignClass "{6B395D8A442DB79C}" {
+     SourceMaterial "GCC_Time"
+     AssignedMaterial "{BD215874AA006476}Assets/Items/GC_Tourniquet/Data/GCC_Time.emat"
+    }
+    MaterialAssignClass "{6B395D893CCC66E1}" {
+     SourceMaterial "GCC_Grip"
+     AssignedMaterial "{BD215874AA006477}Assets/Items/GC_Tourniquet/Data/GCC_Grip.emat"
+    }
+   }
+   MeshParams {
+    MeshParam GCC_Arm_Suit {
+    }
+   }
+   Common TXOCommonClass "{6B395D8FE4005C69}" : "{0877E7C4BB2B2C9A}Configs/System/ResourceTypes/PC/MeshObjectCommon.conf" {
+   }
+   ApplicationVendor "Blender Foundation"
+   ApplicationName "Blender (stable FBX IO)"
+   ApplicationVersion "5.3.1"
+  }
+  FBXResourceClass XBOX_ONE : PC {
+   Common TXOCommonClass "{6B395D8FE4005D3E}" : "{9D5B6207F7628CE2}Configs/System/ResourceTypes/XBOX_ONE/MeshObjectCommon.conf" {
+   }
+  }
+  FBXResourceClass XBOX_SERIES : PC {
+   Common TXOCommonClass "{6B395D8FE4005DD6}" : "{DD9F02115C764647}Configs/System/ResourceTypes/XBOX_SERIES/MeshObjectCommon.conf" {
+   }
+  }
+  FBXResourceClass PS4 : PC {
+   Common TXOCommonClass "{6B395D8FE4005E6A}" : "{53EC476BC921D99A}Configs/System/ResourceTypes/PS4/MeshObjectCommon.conf" {
+   }
+  }
+  FBXResourceClass PS5 : PC {
+   Common TXOCommonClass "{6B395D8FE4005E2F}" : "{F62AA8E7B8EA9D26}Configs/System/ResourceTypes/PS5/MeshObjectCommon.conf" {
+   }
+  }
+  FBXResourceClass HEADLESS : PC {
+   Common TXOCommonClass "{6B395D8FE4005EEF}" : "{3A5B3356978039E8}Configs/System/ResourceTypes/HEADLESS/MeshObjectCommon.conf" {
+   }
+  }
+  FBXResourceClass Xbox : PC {
+   Common TXOCommonClass "{6B395D8FE4005EAC}" {
+   }
+  }
+ }
+}

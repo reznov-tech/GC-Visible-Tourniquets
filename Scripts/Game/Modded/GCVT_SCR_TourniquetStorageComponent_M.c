@@ -1,0 +1,442 @@
+modded class SCR_TourniquetStorageComponent
+{
+	//------------------------------------------------------------------------------------------------
+	override void OnAddedToSlot(IEntity item, int slotID)
+	{
+		super.OnAddedToSlot(item, slotID);
+
+		if (System.IsConsoleApp())
+			return;
+
+		GetGame().GetCallqueue().Call(GCVT_ShowTourniquet, item, slotID);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GCVT_ShowTourniquet(IEntity item, int slotID)
+	{
+		SCR_TourniquetStorageSlot slot = SCR_TourniquetStorageSlot.Cast(GetSlot(slotID));
+		if (slot && item && Get(slotID) == item)
+			slot.GCVT_Show(item);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override void OnRemovedFromSlot(IEntity item, int slotID)
+	{
+		super.OnRemovedFromSlot(item, slotID);
+
+		SCR_TourniquetStorageSlot slot = SCR_TourniquetStorageSlot.Cast(GetSlot(slotID));
+		if (!slot || System.IsConsoleApp())
+			return;
+
+		slot.GCVT_Hide();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void GCVT_RefreshFit()
+	{
+		for (int i, count = GetSlotsCount(); i < count; i++)
+		{
+			IEntity item = Get(i);
+			if (item)
+				GetGame().GetCallqueue().Call(GCVT_ShowTourniquet, item, i);
+		}
+	}
+}
+
+modded class SCR_TourniquetStorageSlot
+{
+	protected IEntity m_GCVTBand;
+	protected ResourceName m_GCVTBandModel;
+	protected SCR_CharacterControllerComponent m_GCVTController;
+	protected IEntity m_GCVTTourniquet;
+	protected bool m_bGCVTDown;
+	protected string m_sGCVTWornMesh;
+
+	// Check only affected thigh slots. The controller's life-state event can precede the end of the get-up animation.
+	protected void GCVT_RefreshPose()
+	{
+		if (!m_GCVTTourniquet || !m_GCVTController || !m_GCVTBand)
+		{
+			GCVT_Hide();
+			return;
+		}
+
+		if (m_GCVTController.IsUnconscious() != m_bGCVTDown)
+			GCVT_Show(m_GCVTTourniquet);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	// Match the worn garment rather than the faction. British Forces is optional.
+	protected string GCVT_GetGarment(IEntity owner, bool arm, out string mesh)
+	{
+		mesh = string.Empty;
+		SCR_CharacterInventoryStorageComponent storage = SCR_CharacterInventoryStorageComponent.Cast(owner.FindComponent(SCR_CharacterInventoryStorageComponent));
+		if (!storage)
+			return string.Empty;
+
+		IEntity clothing;
+		if (arm)
+			clothing = storage.GetClothFromArea(LoadoutJacketArea);
+		else
+			clothing = storage.GetClothFromArea(LoadoutPantsArea);
+
+		if (!clothing || !clothing.GetPrefabData())
+			return string.Empty;
+
+		VObject visual = clothing.GetVObject();
+		if (visual)
+		{
+			ResourceName wornModel = visual.GetResourceName();
+			mesh = wornModel.GetPath();
+		}
+
+		return clothing.GetPrefabData().GetPrefabName();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	// Model paths are shared by different camouflages and factions. Inspect the worn object
+	// so reskins inherit the fit without loading optional clothing addons.
+	protected float GCVT_GetFieldScale(string mesh)
+	{
+		switch (mesh)
+		{
+			case "Assets/Characters/Uniforms/ACU_jacket/ACU_jacket.xob":
+			case "Assets/Characters/Uniforms/ACU_pants/ACU_pants.xob":
+				return 1;
+
+			case "Assets/Characters/Uniforms/6Sh122_Jacket/6sh122_jacket.xob":
+				return 0.973;
+
+			case "Assets/Characters/Uniforms/Jacket_VKPO/rhs_triada_combat_shirt.xob":
+			case "Assets/Characters/Jackets/Jacket_FROG/Jacket_FROG.xob":
+			case "Assets/Characters/Uniforms/Crye_shirt/crye_shirt.xob":
+				return 0.935;
+
+			case "Assets/Characters/Uniforms/Jacket_PCU_L5/PCU_L5_deflated.xob":
+			case "Assets/Characters/Uniforms/Shirt_Velocity/V_Shirt_longsleeve_AR.xob":
+				return 0.92;
+
+			case "Assets/Characters/Uniforms/Pants_VKPO/rhs_pants_vkpo.xob":
+			case "Assets/Characters/Uniforms/Pants_VKPO/rhs_pants_6b51_vkpo.xob":
+				return 0.981;
+
+			case "Assets/Characters/Uniforms/Pants_VKPO/rhs_field_pants_vkpo.xob":
+				return 1;
+
+			case "Assets/Characters/Uniforms/Pants_VKPO/rhs_triada_combat_pants.xob":
+			case "Assets/Characters/Uniforms/Crye_pants/crye_g3_pants.xob":
+				return 0.935;
+
+			case "Assets/Characters/Uniforms/Pants_CCUE/CAF_CCUE_T.xob":
+			case "Assets/Characters/Uniforms/6Sh122_Pants/6sh122_pants.xob":
+				return 0.947;
+
+			case "Assets/Characters/Pants/Pants_FROG/Pants_FROG.xob":
+				return 1;
+
+			case "Assets/Characters/Uniforms/Goblin_jacket/Goblin_jacket.xob":
+			case "Assets/Characters/Uniforms/Goblin_pants/Goblin_pants.xob":
+				return 1.027;
+
+			case "Assets/Characters/Uniforms/Jacket_VKPO/rhs_jacket_vkpo_deflated.xob":
+				return 1.014;
+
+			case "Assets/Characters/Uniforms/Jacket_VKPO/rhs_field_jacket_vkpo.xob":
+				return 1.057;
+		}
+
+		return 0;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	// Offsets are in the corrected slot frame, in metres. Only the right ACU sleeve needs an offset at the flap below the red tab.
+	protected vector GCVT_PocketOffset(string mesh, bool left, out bool cargo)
+	{
+		cargo = false;
+		switch (mesh)
+		{
+			case "Assets/Characters/Uniforms/Pants_VKPO/rhs_pants_vkpo.xob":
+				cargo = true;
+				if (left)
+					return "-0.008 0 -0.005";
+				return "-0.001 0 0.004";
+
+			case "Assets/Characters/Uniforms/Pants_VKPO/rhs_pants_6b51_vkpo.xob":
+				cargo = true;
+				if (left)
+					return "-0.008 0 -0.005";
+				return "-0.007 0 -0.001";
+
+			case "Assets/Characters/Uniforms/Pants_VKPO/rhs_field_pants_vkpo.xob":
+				cargo = true;
+				if (left)
+					return "0.001 0 0.002";
+				return "0.003 0 -0.003";
+
+			case "Assets/Characters/Uniforms/Pants_VKPO/rhs_triada_combat_pants.xob":
+				if (left)
+					return "0 0 0";
+				return "0.005 0 0.005";
+
+			case "Assets/Characters/Pants/Pants_FROG/Pants_FROG.xob":
+				cargo = true;
+				if (left)
+					return "0.001 0 -0.001";
+				return "0.004 0 -0.003";
+
+			case "Assets/Characters/Uniforms/Jacket_VKPO/rhs_jacket_vkpo_deflated.xob":
+				if (left)
+					return "0 0 0";
+				return "0.003 0 -0.002";
+
+			case "Assets/Characters/Uniforms/Jacket_VKPO/rhs_field_jacket_vkpo.xob":
+				if (left)
+					return "0 0 0";
+				return "0.005 0 -0.003";
+
+			case "Assets/Characters/Uniforms/ACU_jacket/ACU_jacket.xob":
+				if (left)
+					return "0 0 0";
+				return "0.006 0 0.009";
+		}
+
+		return vector.Zero;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected ResourceName GCVT_FieldBand(BaseContainer prefab, bool arm, bool left, bool cargo)
+	{
+		if (SCR_BaseContainerTools.IsKindOf(prefab, "{96D976104D774B67}Prefabs/Items/Medicine/Tourniquet_01/GCC_Tourniquet_CAT.et"))
+		{
+			if (arm && left)
+				return "{C6DCCD1F474378A7}Assets/Items/GC_Tourniquet/GCC_Arm_ACU_L.xob";
+			if (arm)
+				return "{37D7F54B341C4D4B}Assets/Items/GC_Tourniquet/GCC_Arm_ACU_R.xob";
+			if (cargo && left)
+				return "{14C1034A15CE4CB4}Assets/Items/GC_Tourniquet/GCC_Thigh_ACU_Cargo_L.xob";
+			if (cargo)
+				return "{C56161CAEC96497E}Assets/Items/GC_Tourniquet/GCC_Thigh_ACU_Cargo_R.xob";
+			if (left)
+				return "{EB6FFAD97C4927A2}Assets/Items/GC_Tourniquet/GCC_Thigh_ACU_L.xob";
+			return "{1A64C28D0F16124E}Assets/Items/GC_Tourniquet/GCC_Thigh_ACU_R.xob";
+		}
+
+		if (SCR_BaseContainerTools.IsKindOf(prefab, "{FEF9FA4072013B5B}Prefabs/Items/Medicine/Tourniquet_01/Tourniquet_USSR_01_base.et"))
+		{
+			if (arm && left)
+				return "{8986930FE6AF4E42}Assets/Items/GC_Tourniquet/GCC_USSR_Arm_ACU_L.xob";
+			if (arm)
+				return "{C41F8ADF5AC44A35}Assets/Items/GC_Tourniquet/GCC_USSR_Arm_ACU_R.xob";
+			if (cargo && left)
+				return "{EDB79A38F2234F82}Assets/Items/GC_Tourniquet/GCC_USSR_Thigh_ACU_Cargo_L.xob";
+			if (cargo)
+				return "{20B528BE59E24325}Assets/Items/GC_Tourniquet/GCC_USSR_Thigh_ACU_Cargo_R.xob";
+			if (left)
+				return "{3D295950370D4F2B}Assets/Items/GC_Tourniquet/GCC_USSR_Thigh_ACU_L.xob";
+			return "{093A14FEDD49487C}Assets/Items/GC_Tourniquet/GCC_USSR_Thigh_ACU_R.xob";
+		}
+
+		if (arm && left)
+			return "{2996B96BBE524D65}Assets/Items/GC_Tourniquet/GCC_US_Arm_ACU_L.xob";
+		if (arm)
+			return "{4C2E9876AA344349}Assets/Items/GC_Tourniquet/GCC_US_Arm_ACU_R.xob";
+		if (cargo && left)
+			return "{E460F071102A4E65}Assets/Items/GC_Tourniquet/GCC_US_Thigh_ACU_Cargo_L.xob";
+		if (cargo)
+			return "{A4AB94686E6441B4}Assets/Items/GC_Tourniquet/GCC_US_Thigh_ACU_Cargo_R.xob";
+		if (left)
+			return "{DB15C5ED81774CD8}Assets/Items/GC_Tourniquet/GCC_US_Thigh_ACU_L.xob";
+		return "{42815D3EF83E4B67}Assets/Items/GC_Tourniquet/GCC_US_Thigh_ACU_R.xob";
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void GCVT_Show(IEntity item)
+	{
+		IEntity owner = item.GetParent();
+		if (!owner || item.GetPivot() == -1)
+			return;
+
+		EntityPrefabData data = item.GetPrefabData();
+		if (!data)
+			return;
+
+		ECharacterHitZoneGroup group = GetAssociatedHZGroup();
+		bool arm = group == ECharacterHitZoneGroup.LEFTARM || group == ECharacterHitZoneGroup.RIGHTARM;
+		if (!arm && group != ECharacterHitZoneGroup.LEFTLEG && group != ECharacterHitZoneGroup.RIGHTLEG)
+			return;
+
+		BaseContainer prefab = data.GetPrefab();
+		string mesh;
+		string garment = GCVT_GetGarment(owner, arm, mesh);
+		float fieldScale = GCVT_GetFieldScale(mesh);
+		bool suit = (arm && garment.EndsWith("/Jacket_Suit_01_Grey_V1.et")) || (!arm && garment.EndsWith("/Pants_Suit_01_grey_V1.et"));
+		bool cargo;
+		vector pocket;
+		if (fieldScale > 0)
+			pocket = GCVT_PocketOffset(mesh, group == ECharacterHitZoneGroup.LEFTLEG || group == ECharacterHitZoneGroup.LEFTARM, cargo);
+
+		ResourceName model;
+		if (fieldScale > 0)
+			model = GCVT_FieldBand(prefab, arm, group == ECharacterHitZoneGroup.LEFTARM || group == ECharacterHitZoneGroup.LEFTLEG, cargo);
+		else if (SCR_BaseContainerTools.IsKindOf(prefab, "{96D976104D774B67}Prefabs/Items/Medicine/Tourniquet_01/GCC_Tourniquet_CAT.et"))
+		{
+			if (suit && arm)
+				model = "{EA611F1B93110CAA}Assets/Items/GC_Tourniquet/GCC_Arm_Suit.xob";
+			else if (suit)
+				model = "{5C037E7DD7DDC37D}Assets/Items/GC_Tourniquet/GCC_Thigh_Suit.xob";
+			else if (arm)
+				model = "{F28DAF74A7890ABE}Assets/Items/GC_Tourniquet/GCC_Arm.xob";
+			else
+				model = "{6E45C456989D0BD8}Assets/Items/GC_Tourniquet/GCC_Thigh.xob";
+		}
+		else if (SCR_BaseContainerTools.IsKindOf(prefab, "{FEF9FA4072013B5B}Prefabs/Items/Medicine/Tourniquet_01/Tourniquet_USSR_01_base.et"))
+		{
+			if (suit && arm)
+				model = "{90DF5575AD8850A3}Assets/Items/GC_Tourniquet/GCC_USSR_Arm_Suit.xob";
+			else if (suit)
+				model = "{E3E870C3A72A74E6}Assets/Items/GC_Tourniquet/GCC_USSR_Thigh_Suit.xob";
+			else if (arm && garment.EndsWith("/Jacket_M88.et"))
+				model = "{A137A6C7A9C04581}Assets/Items/GC_Tourniquet/GCC_USSR_Arm_M88.xob";
+			else if (!arm && garment.EndsWith("/Pants_M88.et"))
+				model = "{7A806CE7944B4EA5}Assets/Items/GC_Tourniquet/GCC_USSR_Thigh_M88.xob";
+			else if (arm)
+				model = "{276C33CEAC6DDC83}Assets/Items/GC_Tourniquet/GCC_USSR_Arm.xob";
+			else
+				model = "{C9675F2D055B35CB}Assets/Items/GC_Tourniquet/GCC_USSR_Thigh.xob";
+		}
+		else
+		{
+			if (suit && arm)
+				model = "{F35E3FE16F483835}Assets/Items/GC_Tourniquet/GCC_US_Arm_Suit.xob";
+			else if (suit)
+				model = "{2579779721C30D88}Assets/Items/GC_Tourniquet/GCC_US_Thigh_Suit.xob";
+			else if (arm)
+				model = "{E82C8E6B1AE626AF}Assets/Items/GC_Tourniquet/GCC_US_Arm.xob";
+			else if (garment.EndsWith("/Trousers_Combat_68Pat_DPM_01.et"))
+				model = "{6E52D7C89F964E66}Assets/Items/GC_Tourniquet/GCC_US_Thigh_DPM.xob";
+			else
+				model = "{BFEF44CC0302ACD5}Assets/Items/GC_Tourniquet/GCC_US_Thigh.xob";
+		}
+
+		// The cargo pockets distort differently on the bent and straight legs.
+		bool m88 = model == "{7A806CE7944B4EA5}Assets/Items/GC_Tourniquet/GCC_USSR_Thigh_M88.xob";
+		bool dpm = model == "{6E52D7C89F964E66}Assets/Items/GC_Tourniquet/GCC_US_Thigh_DPM.xob";
+		SCR_CharacterControllerComponent controller;
+		if (m88 || dpm)
+			controller = SCR_CharacterControllerComponent.Cast(owner.FindComponent(SCR_CharacterControllerComponent));
+
+		if (controller && controller.IsUnconscious())
+		{
+			bool left = group == ECharacterHitZoneGroup.LEFTLEG;
+			if (m88 && left)
+				model = "{36C4F5539AA86098}Assets/Items/GC_Tourniquet/GCC_USSR_Thigh_M88_DownL.xob";
+			else if (m88)
+				model = "{C99F93FC80669E73}Assets/Items/GC_Tourniquet/GCC_USSR_Thigh_M88_DownR.xob";
+			else if (left)
+				model = "{61A3BEFC805F1BD9}Assets/Items/GC_Tourniquet/GCC_US_Thigh_DPM_DownL.xob";
+			else
+				model = "{477BFF1883FAC4D8}Assets/Items/GC_Tourniquet/GCC_US_Thigh_DPM_DownR.xob";
+		}
+
+		if (m_GCVTBand && model == m_GCVTBandModel && mesh == m_sGCVTWornMesh)
+			return;
+
+		Resource resource = Resource.Load(model);
+		if (!resource || !resource.IsValid())
+			return;
+
+		// Use the equipment slot's bone and transform. Inventory hides the actual item.
+		vector transform[4];
+		item.GetLocalTransform(transform);
+
+		// Left limb bones point down. Roll around the buckle axis to keep TIME upright.
+		if (group == ECharacterHitZoneGroup.LEFTARM || group == ECharacterHitZoneGroup.LEFTLEG)
+		{
+			transform[1] = -transform[1];
+			transform[2] = -transform[2];
+		}
+
+		// The bent right thigh rotates the M88 pocket towards the inside of the ring.
+		if (group == ECharacterHitZoneGroup.RIGHTLEG && m88)
+			transform[3] = transform[3] + transform[2] * 0.012 - transform[0] * 0.008;
+
+		// The suit trouser crease falls farther inboard on the straight leg.
+		if (suit && group == ECharacterHitZoneGroup.LEFTLEG)
+			transform[3] = transform[3] - transform[2] * 0.006 - transform[0] * 0.010;
+		else if (suit && group == ECharacterHitZoneGroup.RIGHTLEG)
+			transform[3] = transform[3] + transform[2] * 0.003 - transform[0] * 0.003;
+
+		if (fieldScale > 0)
+			transform[3] = transform[3] + transform[0] * pocket[0] + transform[2] * pocket[2];
+
+		// Scale around the attachment point, keeping the strap and hardware together.
+		if (fieldScale > 0 && fieldScale != 1)
+		{
+			transform[0] = transform[0] * fieldScale;
+			transform[1] = transform[1] * fieldScale;
+			transform[2] = transform[2] * fieldScale;
+		}
+
+		GCVT_Hide();
+		m_sGCVTWornMesh = mesh;
+		m_GCVTBandModel = model;
+		m_GCVTBand = GetGame().SpawnEntity(GenericEntity, owner.GetWorld());
+		if (!m_GCVTBand)
+			return;
+
+		if (controller)
+		{
+			m_GCVTController = controller;
+			m_GCVTTourniquet = item;
+			m_bGCVTDown = controller.IsUnconscious();
+			GetGame().GetCallqueue().CallLater(GCVT_RefreshPose, 250, true);
+		}
+
+		m_GCVTBand.SetObject(resource.GetResource().ToVObject(), "");
+		owner.AddChild(m_GCVTBand, item.GetPivot());
+		m_GCVTBand.SetLocalTransform(transform);
+		m_GCVTBand.SetFlags(EntityFlags.VISIBLE);
+		m_GCVTBand.Update();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	void GCVT_Hide()
+	{
+		GetGame().GetCallqueue().Remove(GCVT_RefreshPose);
+
+		m_GCVTController = null;
+		m_GCVTTourniquet = null;
+		if (m_GCVTBand)
+			delete m_GCVTBand;
+	}
+}
+
+// Equipment can arrive after the medical slots during replication or change during treatment.
+modded class SCR_CharacterInventoryStorageComponent
+{
+	//------------------------------------------------------------------------------------------------
+	protected override void OnAddedToSlot(IEntity item, int slotID)
+	{
+		super.OnAddedToSlot(item, slotID);
+		GCVT_RefreshTourniquets();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected override void OnRemovedFromSlot(IEntity item, int slotID)
+	{
+		super.OnRemovedFromSlot(item, slotID);
+		GCVT_RefreshTourniquets();
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GCVT_RefreshTourniquets()
+	{
+		IEntity owner = GetOwner();
+		if (!owner || System.IsConsoleApp())
+			return;
+
+		SCR_TourniquetStorageComponent storage = SCR_TourniquetStorageComponent.Cast(owner.FindComponent(SCR_TourniquetStorageComponent));
+		if (storage)
+			storage.GCVT_RefreshFit();
+	}
+}

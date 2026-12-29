@@ -1,0 +1,6 @@
+MatPBRBasic {
+ Color 0.62 0.62 0.62 1
+ SpecularMul 0.8
+ BCRMap "{271CDD11996A0078}Assets/Items/GC_Tourniquet/Data/GCC_Steel_BCR.edds"
+ NMOMap "{1FC46683401D52E6}Assets/Items/GC_Tourniquet/Data/GCC_Steel_NMO.edds"
+}

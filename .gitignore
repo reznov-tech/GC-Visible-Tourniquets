@@ -1,0 +1,8 @@
+resourceDatabase.rdb
+*.log
+*.tmp
+*.bak
+*.blend1
+/.workbench/
+/publish/
+/.cache/
