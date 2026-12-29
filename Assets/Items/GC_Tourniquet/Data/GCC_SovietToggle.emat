@@ -1,0 +1,7 @@
+MatPBRBasic {
+ Color 0.375 0.366 0.358 1
+ SpecularMul 0.32
+ RoughnessScale 0.84
+ BCRMap "{CDD3E4C4E7AAF88E}Assets/Items/GC_Tourniquet/Data/GCC_Time_BCR.edds"
+ NMOMap "{4C1325DCFE5E68BD}Assets/Items/GC_Tourniquet/Data/GCC_Rubber_NMO.edds"
+}

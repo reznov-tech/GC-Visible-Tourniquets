@@ -6,8 +6,8 @@ Check a casualty’s upper arms and thighs for applied tourniquets. Each band fo
 
 | In-game item | Worn model |
 | --- | --- |
-| US tourniquet | Olive webbing and buckle |
-| Soviet tourniquet | Red rubber band |
+| US tourniquet | Olive webbing with a silver toothed clasp |
+| Soviet tourniquet | Three wraps of red rubber, two white fasteners and a perforated tail |
 | Combat Application Tourniquet (CAT) | Black webbing, a ribbed windlass, a red pull tab and a white TIME strap |
 
 ## Using the addon
@@ -20,7 +20,13 @@ The US and Soviet items work with existing loadouts. Mission authors can add the
 {96D976104D774B67}Prefabs/Items/Medicine/Tourniquet_01/GCC_Tourniquet_CAT.et
 ~~~
 
-The CAT is a separate item. Existing loadouts keep their original tourniquets. This addon leaves damage, bleeding, medical actions and equipment distribution to the game and the other loaded addons.
+The CAT is a separate item. Existing loadouts keep their original tourniquets. The game and other loaded addons handle bleeding, medical treatment and equipment distribution.
+
+## Walking with leg tourniquets
+
+A leg tourniquet slows the wearer as that leg takes their weight. With both legs wrapped, the wearer slows on both steps and moves at a lower overall pace. This uses the existing walk and run animations. Arm tourniquets leave walking speed unchanged.
+
+The addon calculates movement damage from the health of both legs, then applies a separate speed limit for leg tourniquets. A fractured leg with a tourniquet slows the wearer more than the fracture alone. Removing a tourniquet lifts its share of the slowdown and leaves the injury in place.
 
 ## Reading the modern CAT
 
@@ -32,6 +38,8 @@ The grey RAT lettering identifies the pull strap. Both thigh buckles face toward
 
 The addon looks at the jacket and trousers independently. A different camouflage using the same wearable model gets the same fit, including when a unit mixes pieces from two sets.
 
+- The Soviet M88 uses separate red thigh shapes for standing and unconscious soldiers. British 68-pattern DPM has dedicated olive thigh shapes for each pose.
+- FIA M70 and civilian suit, denim, cotton, turtleneck, trouser and rainwear models use garment-specific sizing or offsets. Reskins sharing a supported suit mesh inherit its fit.
 - GC 2020 Russian loadouts include VKPO, field VKPO, Triada, 6Sh122 and the PCU L5 and CCUE combination.
 - Other supported models include the MultiCam ACU, FROG, Crye G3, Velocity long sleeve, VKPO with 6B51 pads and Goblin camouflage.
 - Clothing addons are optional. The modern US preview shows the GC Army Infantry clothing combination from Tactical Flava on an RHS soldier.

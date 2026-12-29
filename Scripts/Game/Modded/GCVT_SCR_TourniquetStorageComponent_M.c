@@ -130,6 +130,24 @@ modded class SCR_TourniquetStorageSlot
 	{
 		switch (mesh)
 		{
+			case "Assets/Characters/Uniforms/Jacket_M70/Jacket_M70_01.xob":
+				return 1.018;
+
+			case "Assets/Characters/Uniforms/Pants_M70/Pants_M70_01.xob":
+				return 1.022;
+
+			case "Assets/Characters/Uniforms/Jacket_Raincoat_01/Jacket_Raincoat_01.xob":
+				return 1.093;
+
+			case "Assets/Characters/Uniforms/Pants_Fisherman_01/Pants_Fisherman_01.xob":
+				return 1.062;
+
+			case "Assets/Characters/Uniforms/Shirt_CottonShirt_01/Shirt_CottonShirt_01_tucked_deflated.xob":
+				return 0.913;
+
+			case "Assets/Characters/Uniforms/Jacket_Denim_01/Jacket_Denim_01.xob":
+				return 0.882;
+
 			case "Assets/Characters/Uniforms/ACU_jacket/ACU_jacket.xob":
 			case "Assets/Characters/Uniforms/ACU_pants/ACU_pants.xob":
 				return 1;
@@ -147,6 +165,8 @@ modded class SCR_TourniquetStorageSlot
 				return 0.92;
 
 			case "Assets/Characters/Uniforms/Pants_VKPO/rhs_pants_vkpo.xob":
+				return 1.012;
+
 			case "Assets/Characters/Uniforms/Pants_VKPO/rhs_pants_6b51_vkpo.xob":
 				return 0.981;
 
@@ -179,17 +199,45 @@ modded class SCR_TourniquetStorageSlot
 	}
 
 	//------------------------------------------------------------------------------------------------
-	// Offsets are in the corrected slot frame, in metres. Only the right ACU sleeve needs an offset at the flap below the red tab.
+	// Offsets are in the corrected slot frame, in metres. The two sides have different pocket positions.
 	protected vector GCVT_PocketOffset(string mesh, bool left, out bool cargo)
 	{
 		cargo = false;
 		switch (mesh)
 		{
+			case "Assets/Characters/Uniforms/Jacket_Denim_01/Jacket_Denim_01.xob":
+			case "Assets/Characters/Uniforms/Shirt_CottonShirt_01/Shirt_CottonShirt_01_tucked_deflated.xob":
+				if (left)
+					return "-0.007 0 0";
+				return "-0.003 0 -0.003";
+
+			case "Assets/Characters/Uniforms/Jacket_Raincoat_01/Jacket_Raincoat_01.xob":
+				if (left)
+					return "-0.007 0 0";
+				return "0.001 0 -0.007";
+
+			case "Assets/Characters/Uniforms/Jacket_M70/Jacket_M70_01.xob":
+				if (left)
+					return "-0.005 0 0";
+				return "0.005 0 0.004";
+
+			case "Assets/Characters/Uniforms/Pants_Fisherman_01/Pants_Fisherman_01.xob":
+				cargo = true;
+				if (left)
+					return "-0.018 0 0.016";
+				return "-0.016 0 -0.005";
+
+			case "Assets/Characters/Uniforms/Pants_M70/Pants_M70_01.xob":
+				cargo = true;
+				if (left)
+					return "-0.011 0 -0.003";
+				return "-0.003 0 0.002";
+
 			case "Assets/Characters/Uniforms/Pants_VKPO/rhs_pants_vkpo.xob":
 				cargo = true;
 				if (left)
-					return "-0.008 0 -0.005";
-				return "-0.001 0 0.004";
+					return "-0.012 0 0.006";
+				return "-0.004 0 -0.004";
 
 			case "Assets/Characters/Uniforms/Pants_VKPO/rhs_pants_6b51_vkpo.xob":
 				cargo = true;
@@ -280,6 +328,44 @@ modded class SCR_TourniquetStorageSlot
 	}
 
 	//------------------------------------------------------------------------------------------------
+	// The left and right cargo pockets sit at different depths. Centre the
+	// rubber wrap in the limb frame without shortening the hanging end.
+	protected void GCVT_FitSovietThigh(string mesh, bool left, inout vector transform[4])
+	{
+		switch (mesh)
+		{
+			case "Assets/Characters/Uniforms/Pants_VKPO/rhs_pants_vkpo.xob":
+				if (left)
+					GCVT_SeatWrap(transform, "-0.008 0 -0.003", 0.955, 1.052);
+				else
+					GCVT_SeatWrap(transform, "0.002 0 0.002", 0.911, 1.018);
+				break;
+
+			case "Assets/Characters/Uniforms/Pants_VKPO/rhs_field_pants_vkpo.xob":
+				if (left)
+					GCVT_SeatWrap(transform, "-0.008 0 0.011", 0.962, 1.016);
+				else
+					GCVT_SeatWrap(transform, "-0.004 0 0.001", 1.021, 1.035);
+				break;
+
+			case "Assets/Characters/Uniforms/Pants_VKPO/rhs_triada_combat_pants.xob":
+				if (left)
+					GCVT_SeatWrap(transform, "-0.008 0 0.015", 0.956, 0.99);
+				else
+					GCVT_SeatWrap(transform, "-0.008 0 -0.003", 0.97, 1.018);
+				break;
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GCVT_SeatWrap(inout vector transform[4], vector offset, float radialScale, float depthScale)
+	{
+		transform[3] = transform[3] + transform[0] * offset[0] + transform[2] * offset[2];
+		transform[0] = transform[0] * radialScale;
+		transform[2] = transform[2] * depthScale;
+	}
+
+	//------------------------------------------------------------------------------------------------
 	void GCVT_Show(IEntity item)
 	{
 		IEntity owner = item.GetParent();
@@ -298,8 +384,27 @@ modded class SCR_TourniquetStorageSlot
 		BaseContainer prefab = data.GetPrefab();
 		string mesh;
 		string garment = GCVT_GetGarment(owner, arm, mesh);
+		bool soviet = SCR_BaseContainerTools.IsKindOf(prefab, "{FEF9FA4072013B5B}Prefabs/Items/Medicine/Tourniquet_01/Tourniquet_USSR_01_base.et");
+		bool m88Jacket = arm && (mesh == "Assets/Characters/Uniforms/Jacket_M88/Jacket_M88_01_Deflated.xob" || mesh == "Assets/Characters/Uniforms/Jacket_M88/Jacket_M88_01.xob" || garment.EndsWith("/Jacket_M88.et"));
+		bool m88Pants = !arm && (mesh == "Assets/Characters/Uniforms/Pants_M88/Pants_M88_01.xob" || garment.EndsWith("/Pants_M88.et"));
+		bool suit = mesh == "Assets/Characters/Uniforms/Jacket_Suit_01/Jacket_Suit_01.xob" || mesh == "Assets/Characters/Uniforms/Pants_Suit_01/Pants_Suit_01.xob";
+		bool trousers = mesh == "Assets/Characters/Uniforms/Pants_Trousers_01/Pants_Trousers_01.xob";
+		float fittedScale = 1;
 		float fieldScale = GCVT_GetFieldScale(mesh);
-		bool suit = (arm && garment.EndsWith("/Jacket_Suit_01_Grey_V1.et")) || (!arm && garment.EndsWith("/Pants_Suit_01_grey_V1.et"));
+		// The rubber model has its own M88 moulds. Use the tapered sleeve and thigh for webbing.
+		if (!soviet && m88Jacket)
+			fieldScale = 0.976;
+		else if (!soviet && m88Pants)
+			fieldScale = 0.96;
+		else if (trousers && group == ECharacterHitZoneGroup.LEFTLEG)
+		{
+			suit = true;
+			fittedScale = 0.995;
+		}
+		else if (trousers)
+			fittedScale = 1.036;
+		else if (mesh == "Assets/Characters/Uniforms/Shirt_Turtleneck_01/Shirt_Turtleneck_01_Deflated.xob")
+			fittedScale = 0.977;
 		bool cargo;
 		vector pocket;
 		if (fieldScale > 0)
@@ -323,15 +428,15 @@ modded class SCR_TourniquetStorageSlot
 			else
 				model = "{6E45C456989D0BD8}Assets/Items/GC_Tourniquet/GCC_Thigh.xob";
 		}
-		else if (SCR_BaseContainerTools.IsKindOf(prefab, "{FEF9FA4072013B5B}Prefabs/Items/Medicine/Tourniquet_01/Tourniquet_USSR_01_base.et"))
+		else if (soviet)
 		{
 			if (suit && arm)
 				model = "{90DF5575AD8850A3}Assets/Items/GC_Tourniquet/GCC_USSR_Arm_Suit.xob";
 			else if (suit)
 				model = "{E3E870C3A72A74E6}Assets/Items/GC_Tourniquet/GCC_USSR_Thigh_Suit.xob";
-			else if (arm && garment.EndsWith("/Jacket_M88.et"))
+			else if (m88Jacket)
 				model = "{A137A6C7A9C04581}Assets/Items/GC_Tourniquet/GCC_USSR_Arm_M88.xob";
-			else if (!arm && garment.EndsWith("/Pants_M88.et"))
+			else if (m88Pants)
 				model = "{7A806CE7944B4EA5}Assets/Items/GC_Tourniquet/GCC_USSR_Thigh_M88.xob";
 			else if (arm)
 				model = "{276C33CEAC6DDC83}Assets/Items/GC_Tourniquet/GCC_USSR_Arm.xob";
@@ -395,13 +500,22 @@ modded class SCR_TourniquetStorageSlot
 			transform[2] = -transform[2];
 		}
 
-		// The bent right thigh rotates the M88 pocket towards the inside of the ring.
-		if (group == ECharacterHitZoneGroup.RIGHTLEG && m88)
-			transform[3] = transform[3] + transform[2] * 0.012 - transform[0] * 0.008;
+		// Centre each M88 pocket in the bone frame used by its fitted ring.
+		if (m88 && group == ECharacterHitZoneGroup.RIGHTLEG)
+		{
+			if (controller && controller.IsUnconscious())
+				transform[3] = transform[3] + transform[2] * 0.012 - transform[0] * 0.008;
+			else
+				transform[3] = transform[3] + transform[2] * 0.006 - transform[0] * 0.002;
+		}
+		else if (m88 && (!controller || !controller.IsUnconscious()))
+			transform[3] = transform[3] + transform[2] * 0.005 - transform[0] * 0.008;
 
 		// The suit trouser crease falls farther inboard on the straight leg.
 		if (suit && group == ECharacterHitZoneGroup.LEFTLEG)
 			transform[3] = transform[3] - transform[2] * 0.006 - transform[0] * 0.010;
+		else if (trousers && group == ECharacterHitZoneGroup.RIGHTLEG)
+			transform[3] = transform[3] - transform[2] * 0.003 - transform[0] * 0.005;
 		else if (suit && group == ECharacterHitZoneGroup.RIGHTLEG)
 			transform[3] = transform[3] + transform[2] * 0.003 - transform[0] * 0.003;
 
@@ -409,12 +523,18 @@ modded class SCR_TourniquetStorageSlot
 			transform[3] = transform[3] + transform[0] * pocket[0] + transform[2] * pocket[2];
 
 		// Scale around the attachment point, keeping the strap and hardware together.
-		if (fieldScale > 0 && fieldScale != 1)
+		if (fieldScale <= 0)
+			fieldScale = fittedScale;
+
+		if (fieldScale != 1)
 		{
 			transform[0] = transform[0] * fieldScale;
 			transform[1] = transform[1] * fieldScale;
 			transform[2] = transform[2] * fieldScale;
 		}
+
+		if (soviet && !arm)
+			GCVT_FitSovietThigh(mesh, group == ECharacterHitZoneGroup.LEFTLEG, transform);
 
 		GCVT_Hide();
 		m_sGCVTWornMesh = mesh;

@@ -1,6 +1,6 @@
 MatPBRBasic {
- Color 0.69 0.62 0.65 1
- SpecularMul 0.68
+ Color 0.314 0.248 0.186 1
+ SpecularMul 0.275
  BCRMap "{74CB9E4E27293A23}Assets/Items/GC_Tourniquet/Data/GCC_Rubber_BCR.edds"
  NMOMap "{4C1325DCFE5E68BD}Assets/Items/GC_Tourniquet/Data/GCC_Rubber_NMO.edds"
 }

@@ -8,12 +8,8 @@ MetaFileClass {
      AssignedMaterial "{BD215874AA006474}Assets/Items/GC_Tourniquet/Data/GCC_Rubber.emat"
     }
     MaterialAssignClass "{6B395D8DE2E4F8BA}" {
-     SourceMaterial "GCC_Steel"
-     AssignedMaterial "{BD215874AA006475}Assets/Items/GC_Tourniquet/Data/GCC_Steel.emat"
-    }
-    MaterialAssignClass "{6B395D8DE2E4F8B9}" {
-     SourceMaterial "GCC_Buckle"
-     AssignedMaterial "{BD215874AA006471}Assets/Items/GC_Tourniquet/Data/GCC_Buckle.emat"
+     SourceMaterial "GCC_SovietToggle"
+     AssignedMaterial "{6B4FD712A5326B4D}Assets/Items/GC_Tourniquet/Data/GCC_SovietToggle.emat"
     }
    }
    MeshParams {

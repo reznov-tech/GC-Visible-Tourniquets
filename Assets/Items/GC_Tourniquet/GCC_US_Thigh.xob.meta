@@ -9,7 +9,7 @@ MetaFileClass {
     }
     MaterialAssignClass "{6B395D8DE2B3A777}" {
      SourceMaterial "GCC_Steel"
-     AssignedMaterial "{BD215874AA006475}Assets/Items/GC_Tourniquet/Data/GCC_Steel.emat"
+     AssignedMaterial "{6B4FD712A5325CE8}Assets/Items/GC_Tourniquet/Data/GCC_Clasp.emat"
     }
    }
    MeshParams {
