@@ -1,6 +1,6 @@
 # GC Visible Tourniquets
 
-![CAT, US and Soviet tourniquets on upper arms and thighs](thumbnail.png)
+![GC Visible Tourniquets — CAT, US and Soviet models on upper arms and thighs](docs/visible-tourniquets-78835fe.png)
 
 Check a casualty’s upper arms and thighs for applied tourniquets. Each band follows its limb and disappears when the medic removes the item. The game handles treatment and inventory.
 
