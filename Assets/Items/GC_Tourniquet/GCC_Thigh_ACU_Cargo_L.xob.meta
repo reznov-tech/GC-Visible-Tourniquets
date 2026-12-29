@@ -23,6 +23,10 @@ MetaFileClass {
      SourceMaterial "GCC_Grip"
      AssignedMaterial "{BD215874AA006477}Assets/Items/GC_Tourniquet/Data/GCC_Grip.emat"
     }
+    MaterialAssignClass "{6B3A2CA45B0DE521}" {
+     SourceMaterial "GCC_Print"
+     AssignedMaterial "{EDF8A28B660AC8AB}Assets/Items/GC_Tourniquet/Data/GCC_Print.emat"
+    }
    }
    MeshParams {
     MeshParam GCC_Thigh_ACU_Cargo_L {

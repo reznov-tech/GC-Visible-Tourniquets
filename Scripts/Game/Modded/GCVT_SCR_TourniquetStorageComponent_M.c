@@ -5,6 +5,13 @@ modded class SCR_TourniquetStorageComponent
 	{
 		super.OnAddedToSlot(item, slotID);
 
+		if (item)
+		{
+			GCVT_ApplicationTimeComponent tag = GCVT_ApplicationTimeComponent.Cast(item.FindComponent(GCVT_ApplicationTimeComponent));
+			if (tag)
+				tag.SetApplied(true);
+		}
+
 		if (System.IsConsoleApp())
 			return;
 
@@ -23,6 +30,13 @@ modded class SCR_TourniquetStorageComponent
 	override void OnRemovedFromSlot(IEntity item, int slotID)
 	{
 		super.OnRemovedFromSlot(item, slotID);
+
+		if (item)
+		{
+			GCVT_ApplicationTimeComponent tag = GCVT_ApplicationTimeComponent.Cast(item.FindComponent(GCVT_ApplicationTimeComponent));
+			if (tag)
+				tag.SetApplied(false);
+		}
 
 		SCR_TourniquetStorageSlot slot = SCR_TourniquetStorageSlot.Cast(GetSlot(slotID));
 		if (!slot || System.IsConsoleApp())
@@ -51,6 +65,22 @@ modded class SCR_TourniquetStorageSlot
 	protected IEntity m_GCVTTourniquet;
 	protected bool m_bGCVTDown;
 	protected string m_sGCVTWornMesh;
+	protected int m_iGCVTStamp = -1;
+	protected ref array<IEntity> m_aGCVTInk;
+
+	protected static const ResourceName GCVT_MARKS[11] = {
+		"{F53A79E047F69F3E}Assets/Items/GC_Tourniquet/GCVT_Ink_0.xob",
+		"{82301168B354704E}Assets/Items/GC_Tourniquet/GCVT_Ink_1.xob",
+		"{1B2EA8F1AEB341DE}Assets/Items/GC_Tourniquet/GCVT_Ink_2.xob",
+		"{6C24C0795A11AEAE}Assets/Items/GC_Tourniquet/GCVT_Ink_3.xob",
+		"{6BE33A283C97146D}Assets/Items/GC_Tourniquet/GCVT_Ink_4.xob",
+		"{1CE952A0C835FB1D}Assets/Items/GC_Tourniquet/GCVT_Ink_5.xob",
+		"{85F7EB39D5D2CA8D}Assets/Items/GC_Tourniquet/GCVT_Ink_6.xob",
+		"{F2FD83B1217025FD}Assets/Items/GC_Tourniquet/GCVT_Ink_7.xob",
+		"{8A781F9B18DFBF0B}Assets/Items/GC_Tourniquet/GCVT_Ink_8.xob",
+		"{FD727713EC7D507B}Assets/Items/GC_Tourniquet/GCVT_Ink_9.xob",
+		"{0E7EA17284B40A63}Assets/Items/GC_Tourniquet/GCVT_Ink_10.xob"
+	};
 
 	// Check only affected thigh slots. The controller's life-state event can precede the end of the get-up animation.
 	protected void GCVT_RefreshPose()
@@ -282,10 +312,14 @@ modded class SCR_TourniquetStorageSlot
 		{
 			if (suit && arm)
 				model = "{EA611F1B93110CAA}Assets/Items/GC_Tourniquet/GCC_Arm_Suit.xob";
+			else if (suit && group == ECharacterHitZoneGroup.RIGHTLEG)
+				model = "{66C50E9E054D2674}Assets/Items/GC_Tourniquet/GCC_Thigh_Suit_R.xob";
 			else if (suit)
 				model = "{5C037E7DD7DDC37D}Assets/Items/GC_Tourniquet/GCC_Thigh_Suit.xob";
 			else if (arm)
 				model = "{F28DAF74A7890ABE}Assets/Items/GC_Tourniquet/GCC_Arm.xob";
+			else if (group == ECharacterHitZoneGroup.RIGHTLEG)
+				model = "{6F7742BC419EB356}Assets/Items/GC_Tourniquet/GCC_Thigh_R.xob";
 			else
 				model = "{6E45C456989D0BD8}Assets/Items/GC_Tourniquet/GCC_Thigh.xob";
 		}
@@ -338,7 +372,12 @@ modded class SCR_TourniquetStorageSlot
 				model = "{477BFF1883FAC4D8}Assets/Items/GC_Tourniquet/GCC_US_Thigh_DPM_DownR.xob";
 		}
 
-		if (m_GCVTBand && model == m_GCVTBandModel && mesh == m_sGCVTWornMesh)
+		int stamp = -1;
+		GCVT_ApplicationTimeComponent tag = GCVT_ApplicationTimeComponent.Cast(item.FindComponent(GCVT_ApplicationTimeComponent));
+		if (tag)
+			stamp = tag.GetAppliedMinute();
+
+		if (m_GCVTBand && model == m_GCVTBandModel && mesh == m_sGCVTWornMesh && stamp == m_iGCVTStamp)
 			return;
 
 		Resource resource = Resource.Load(model);
@@ -397,12 +436,101 @@ modded class SCR_TourniquetStorageSlot
 		m_GCVTBand.SetLocalTransform(transform);
 		m_GCVTBand.SetFlags(EntityFlags.VISIBLE);
 		m_GCVTBand.Update();
+		m_iGCVTStamp = stamp;
+		if (stamp >= 0)
+			GCVT_WriteTime(stamp, group);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	// The CAT hardware is baked into each fitted band. These offsets locate the white
+	// flap in that same mesh space. No world-space tracking or independent physics.
+	protected float GCVT_GetInkRadius(ResourceName model)
+	{
+		switch (model.GetPath())
+		{
+			case "Assets/Items/GC_Tourniquet/GCC_Arm.xob": return 0.0625;
+			case "Assets/Items/GC_Tourniquet/GCC_Arm_Suit.xob": return 0.065;
+			case "Assets/Items/GC_Tourniquet/GCC_Arm_ACU_L.xob": return 0.0868;
+			case "Assets/Items/GC_Tourniquet/GCC_Arm_ACU_R.xob": return 0.0908;
+			case "Assets/Items/GC_Tourniquet/GCC_Thigh.xob": return 0.108;
+			case "Assets/Items/GC_Tourniquet/GCC_Thigh_R.xob": return 0.114;
+			case "Assets/Items/GC_Tourniquet/GCC_Thigh_Suit.xob": return 0.110;
+			case "Assets/Items/GC_Tourniquet/GCC_Thigh_Suit_R.xob": return 0.118;
+			case "Assets/Items/GC_Tourniquet/GCC_Thigh_ACU_L.xob": return 0.138;
+			case "Assets/Items/GC_Tourniquet/GCC_Thigh_ACU_R.xob": return 0.128;
+			case "Assets/Items/GC_Tourniquet/GCC_Thigh_ACU_Cargo_L.xob": return 0.143;
+			case "Assets/Items/GC_Tourniquet/GCC_Thigh_ACU_Cargo_R.xob": return 0.144;
+		}
+
+		return 0;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void GCVT_WriteTime(int stamp, ECharacterHitZoneGroup group)
+	{
+		float radius = GCVT_GetInkRadius(m_GCVTBandModel);
+		if (radius <= 0 || stamp < 0)
+			return;
+
+		float angle;
+		if (group == ECharacterHitZoneGroup.LEFTLEG)
+			angle = -62 * Math.DEG2RAD;
+		else if (group == ECharacterHitZoneGroup.RIGHTLEG)
+			angle = 83 * Math.DEG2RAD;
+
+		vector normal = Vector(Math.Cos(angle), 0, Math.Sin(angle));
+		vector along = Vector(-Math.Sin(angle), 0, Math.Cos(angle));
+		int hour = stamp / 60;
+		int minute = stamp % 60;
+		int digits[5] = {hour / 10, hour % 10, 10, minute / 10, minute % 10};
+		float positions[5] = {0.00032, -0.00364, -0.00652, -0.00948, -0.01353};
+		float offsets[5] = {0.0192, 0.01942, 0.01932, 0.01917, 0.01953};
+		m_aGCVTInk = {};
+		for (int i; i < 5; i++)
+		{
+			Resource resource = Resource.Load(GCVT_MARKS[digits[i]]);
+			if (!resource || !resource.IsValid())
+				continue;
+
+			IEntity mark = GetGame().SpawnEntity(GenericEntity, m_GCVTBand.GetWorld());
+			if (!mark)
+				continue;
+
+			// Each stroke lies tangent to the 64 mm arc, a tenth of a millimetre above the weave.
+			float height = positions[i];
+			float tilt = height / 0.064;
+			float cosine = Math.Sqrt(1 - tilt * tilt);
+			float depth = radius + 0.02746 + 0.064 * (cosine - 1);
+			vector local[4];
+			local[0] = normal * cosine + vector.Up * tilt;
+			local[1] = vector.Up * cosine - normal * tilt;
+			local[2] = along;
+			local[3] = normal * depth + vector.Up * height + along * offsets[i];
+			mark.SetObject(resource.GetResource().ToVObject(), "");
+			m_GCVTBand.AddChild(mark, -1);
+			mark.SetLocalTransform(local);
+			mark.SetFlags(EntityFlags.VISIBLE);
+			mark.Update();
+			m_aGCVTInk.Insert(mark);
+		}
 	}
 
 	//------------------------------------------------------------------------------------------------
 	void GCVT_Hide()
 	{
 		GetGame().GetCallqueue().Remove(GCVT_RefreshPose);
+
+		m_iGCVTStamp = -1;
+		if (m_aGCVTInk)
+		{
+			foreach (IEntity mark : m_aGCVTInk)
+			{
+				if (mark)
+					delete mark;
+			}
+
+			m_aGCVTInk = null;
+		}
 
 		m_GCVTController = null;
 		m_GCVTTourniquet = null;

@@ -8,7 +8,7 @@ Check a casualty’s upper arms and thighs for applied tourniquets. Each band fo
 | --- | --- |
 | US tourniquet | Olive webbing and buckle |
 | Soviet tourniquet | Red rubber band |
-| Combat Application Tourniquet (CAT) | Black strap, windlass, red tip and white TIME panel |
+| Combat Application Tourniquet (CAT) | Black webbing, a ribbed windlass, a red pull tab and a white TIME strap |
 
 ## Using the addon
 
@@ -21,6 +21,12 @@ The US and Soviet items work with existing loadouts. Mission authors can add the
 ~~~
 
 The CAT is a separate item. Existing loadouts keep their original tourniquets. This addon leaves damage, bleeding, medical actions and equipment distribution to the game and the other loaded addons.
+
+## Reading the modern CAT
+
+The white strip shows the 24-hour mission time when the item entered the limb slot. For example, a CAT applied at 09:36 keeps that mark when the clock advances, the patient falls or a medic changes the patient's clothing. Removing the item clears the mark. Reapplying it writes a new time. The server records the minute for each item. The digits follow the curved strip on the worn model.
+
+The grey RAT lettering identifies the pull strap. Both thigh buckles face toward the front and inside of the legs. The strap, buckle, rod and tab share one mesh and the same leg attachment.
 
 ## Uniform fit
 
@@ -36,7 +42,7 @@ The bands have separate left and right shapes. Tapered edges meet the fabric, wi
 
 Open **addon.gproj** in Reforger Tools. The character prefab override contains only the limb attachments. The script selects a worn mesh from the item and garment, then updates the fit for supported unconscious poses. The FBX and TGA sources are included alongside the compiled models and materials.
 
-In a local Workbench test, each of the three types appeared on all four limbs. Removing all four cleared the visible bands and increased the receiving inventory count by four. Custom clothing may fit differently. Dedicated server and join-in-progress behavior remain unverified.
+In a local Workbench test, each of the three types appeared on all four limbs. Removing all four cleared the visible bands and increased the receiving inventory count by four. Custom clothing may fit differently. The local 2020 US test also covered falling, the supine pose and reapplying the same CAT at a different mission time. Dedicated server and join-in-progress behavior remain unverified.
 
 ## Credits and license
 

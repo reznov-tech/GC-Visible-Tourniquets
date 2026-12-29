@@ -1,6 +1,6 @@
 MatPBRBasic {
  Color 0.92 0.92 0.92 1
- SpecularMul 0.78
+ SpecularMul 0.42
  BCRMap "{A7CFA4E87DAC53C8}Assets/Items/GC_Tourniquet/Data/GCC_Grip_BCR.edds"
  NMOMap "{9F171F7AA4DB0156}Assets/Items/GC_Tourniquet/Data/GCC_Grip_NMO.edds"
 }

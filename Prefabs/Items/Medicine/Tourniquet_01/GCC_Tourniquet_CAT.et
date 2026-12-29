@@ -1,6 +1,8 @@
 GenericEntity : "{260827F90690140A}Prefabs/Items/Medicine/Tourniquet_01/Tourniquet_US_01_base.et" {
  ID "508AB2013EEE1E00"
  components {
+  GCVT_ApplicationTimeComponent "{6B3A3806E111361A}" {
+  }
   InventoryItemComponent "{5222EB4D0C73006B}" {
    Attributes SCR_ItemAttributeCollection "{5222EB4D0A2B466B}" {
     ItemDisplayName SCR_InventoryUIInfo "{5222EB4D07D865FA}" {
