@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.0.2
+
+- Fixed removal from awake teammates. The server now transfers the tourniquet to a free slot in the medic’s inventory. If the transfer fails, the band stays on the patient.
+- Added the Combat Application Tourniquet (CAT) to the US Medical Equipment Crate and HQ medical tent alongside the existing supplies.
+- Added worn tourniquets to the inventory character preview. The affected limb updates when a band is applied or removed, and CAT timestamps refresh when the server sends the application time.
+
+Tested locally in Workbench with ACE Medical. The player used Remove Tourniquet on a standing, awake AI and received the CAT, US olive and Soviet tourniquets. The US medical crate displayed the CAT by name. Two human players on a dedicated server have yet to verify the transfer.
+
+## 1.0.1
 
 ### GC Visible Tourniquets performance
 

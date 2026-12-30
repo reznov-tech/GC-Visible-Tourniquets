@@ -22,7 +22,9 @@ The US and Soviet items work with existing loadouts. Mission authors can add the
 {96D976104D774B67}Prefabs/Items/Medicine/Tourniquet_01/GCC_Tourniquet_CAT.et
 ~~~
 
-The CAT is a separate item. Existing loadouts keep their original tourniquets. The game and other loaded addons handle bleeding, medical treatment and equipment distribution.
+The CAT is a separate item in the US medical arsenal and the HQ medical tent. It has the same supply cost as the US tourniquet. Existing loadouts keep their original tourniquets.
+
+The inventory character preview shows the bands fitted to your limbs. To remove a tourniquet from an awake teammate, look at the affected limb and use **Remove Tourniquet**. The server moves the item into a free space in the medic's inventory. If there is no space, the tourniquet stays on the patient.
 
 ## Walking with leg tourniquets
 

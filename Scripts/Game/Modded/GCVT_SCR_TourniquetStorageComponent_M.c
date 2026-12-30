@@ -16,6 +16,54 @@ modded class SCR_CharacterControllerComponent
 modded class SCR_TourniquetStorageComponent
 {
 	protected bool m_bGCVTFitPending;
+	GCVT_PreviewComponent m_GCVTPreview;
+
+	//------------------------------------------------------------------------------------------------
+	// The limb action is delivered to the server. Only the authority moves an
+	// awake patient's item. Never request access to the rest of their gear.
+	override bool RemoveTourniquetFromSlot(ECharacterHitZoneGroup eHitZoneGroup, IEntity retrievingCharacter = null)
+	{
+		ChimeraCharacter patient = ChimeraCharacter.Cast(GetOwner());
+		if (!patient || !patient.GetCharacterController())
+			return false;
+
+		if (!retrievingCharacter || retrievingCharacter == patient || patient.GetCharacterController().GetLifeState() != ECharacterLifeState.ALIVE)
+			return super.RemoveTourniquetFromSlot(eHitZoneGroup, retrievingCharacter);
+
+		if (!Replication.IsServer())
+			return false;
+
+		ChimeraCharacter medic = ChimeraCharacter.Cast(retrievingCharacter);
+		if (!medic || !medic.GetCharacterController() || medic.GetCharacterController().GetLifeState() != ECharacterLifeState.ALIVE)
+			return false;
+
+		SCR_InventoryStorageManagerComponent inventory = SCR_InventoryStorageManagerComponent.Cast(medic.FindComponent(SCR_InventoryStorageManagerComponent));
+		if (!inventory)
+			return false;
+
+		for (int i, count = GetSlotsCount(); i < count; i++)
+		{
+			SCR_TourniquetStorageSlot slot = SCR_TourniquetStorageSlot.Cast(GetSlot(i));
+			if (!slot || slot.GetAssociatedHZGroup() != eHitZoneGroup)
+				continue;
+
+			IEntity item = Get(i);
+			if (!item)
+				return false;
+
+			BaseInventoryStorageComponent destination = inventory.FindStorageForItem(item, EStoragePurpose.PURPOSE_DEPOSIT);
+			if (!destination)
+				return false;
+
+			// Let the receiving storage choose a free slot, independent of limb ID.
+			GCVT_RemovalCallback callback = new GCVT_RemovalCallback();
+			callback.m_Patient = patient;
+			callback.m_Group = eHitZoneGroup;
+			return inventory.TryMoveItemToStorage(item, destination, -1, callback);
+		}
+
+		return false;
+	}
 
 	//------------------------------------------------------------------------------------------------
 	override void OnAddedToSlot(IEntity item, int slotID)
@@ -40,7 +88,11 @@ modded class SCR_TourniquetStorageComponent
 	{
 		SCR_TourniquetStorageSlot slot = SCR_TourniquetStorageSlot.Cast(GetSlot(slotID));
 		if (slot && item && Get(slotID) == item)
+		{
 			slot.GCVT_Show(item);
+			if (m_GCVTPreview)
+				m_GCVTPreview.UpdateBand(slotID, slot.GCVT_GetBand());
+		}
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -60,6 +112,8 @@ modded class SCR_TourniquetStorageComponent
 			return;
 
 		slot.GCVT_Hide();
+		if (m_GCVTPreview)
+			m_GCVTPreview.UpdateBand(slotID, null);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -105,7 +159,11 @@ modded class SCR_TourniquetStorageComponent
 
 			SCR_TourniquetStorageSlot slot = SCR_TourniquetStorageSlot.Cast(GetSlot(i));
 			if (slot)
+			{
 				slot.GCVT_UpdateStamp(item, minute);
+				if (m_GCVTPreview)
+					m_GCVTPreview.UpdateBand(i, slot.GCVT_GetBand());
+			}
 
 			return;
 		}
@@ -144,6 +202,12 @@ modded class SCR_TourniquetStorageSlot
 		"{8A781F9B18DFBF0B}Assets/Items/GC_Tourniquet/GCVT_Ink_8.xob",
 		"{FD727713EC7D507B}Assets/Items/GC_Tourniquet/GCVT_Ink_9.xob"
 	};
+
+	//------------------------------------------------------------------------------------------------
+	IEntity GCVT_GetBand()
+	{
+		return m_GCVTBand;
+	}
 
 	// Prone transitions change sleeve fit even when the weapon stays equipped.
 	protected void GCVT_StanceEvent(AnimationEventID eventType, AnimationEventID userString, int param, float start, float end)
